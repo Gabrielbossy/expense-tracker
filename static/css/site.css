@@ -1,0 +1,149 @@
+:root {
+    color-scheme: light;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1f2937;
+    background: #f3f6fa;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+a {
+    color: #2457a7;
+}
+
+.navbar {
+    min-height: 64px;
+    padding: 12px max(5vw, 20px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: #fff;
+    border-bottom: 1px solid #e4e9f0;
+}
+
+.brand {
+    color: #1f2937;
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.nav-links > a:not(.button) {
+    text-decoration: none;
+}
+
+.logout-form {
+    margin: 0;
+}
+
+.username {
+    font-weight: 600;
+}
+
+.page-content {
+    width: min(100% - 32px, 560px);
+    margin: 48px auto;
+}
+
+.card {
+    padding: 32px;
+    background: #fff;
+    border: 1px solid #e4e9f0;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgb(31 41 55 / 5%);
+}
+
+h1 {
+    margin: 0 0 24px;
+    font-size: 1.7rem;
+}
+
+.form-field {
+    margin-bottom: 18px;
+}
+
+.form-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.form-field input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font: inherit;
+}
+
+.button {
+    display: inline-block;
+    padding: 10px 16px;
+    color: #fff;
+    background: #2457a7;
+    border: 1px solid #2457a7;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.button-outline {
+    color: #2457a7;
+    background: #fff;
+}
+
+.error-list {
+    margin-top: 6px;
+    color: #b42318;
+    font-size: 0.9rem;
+}
+
+.error-list ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.help-text {
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+.form-note {
+    margin: 20px 0 0;
+}
+
+@media (max-width: 480px) {
+    .navbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .nav-links {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .page-content {
+        margin-top: 24px;
+    }
+
+    .card {
+        padding: 24px;
+    }
+}

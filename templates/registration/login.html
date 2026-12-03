@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}Login | Expense Tracker{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Login</h1>
+    <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="error-list">{{ form.non_field_errors }}</div>
+        {% endif %}
+        {% for field in form %}
+            <div class="form-field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.errors %}<div class="error-list">{{ field.errors }}</div>{% endif %}
+                {% if field.help_text %}<div class="help-text">{{ field.help_text }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        <button class="button" type="submit">Login</button>
+    </form>
+    <p class="form-note">New here? <a href="{% url 'signup' %}">Create an account</a>.</p>
+</section>
+{% endblock %}
