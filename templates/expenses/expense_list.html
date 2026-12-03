@@ -9,6 +9,7 @@
         <h1>Expenses</h1>
         <div class="actions">
             <a class="button button-outline" href="{% url 'category_list' %}">Categories</a>
+            <a class="button button-outline" href="{% url 'expense_export_csv' %}{% if filter_query %}?{{ filter_query }}{% endif %}">Download CSV</a>
             <a class="button" href="{% url 'expense_create' %}">Add expense</a>
         </div>
     </div>

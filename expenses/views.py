@@ -1,3 +1,4 @@
+import csv
 from calendar import month_name
 from datetime import date
 from decimal import Decimal
@@ -8,9 +9,11 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Sum
 from django.db.models.deletion import ProtectedError
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views import View
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from .forms import CategoryForm, ExpenseForm
@@ -41,6 +44,40 @@ def _parse_month(value, default):
         return date(int(year_value), int(month_value), 1)
     except (AttributeError, TypeError, ValueError):
         return default.replace(day=1)
+
+
+def _filtered_expenses(user, params):
+    queryset = Expense.objects.filter(user=user).select_related('category')
+    month, year = _parse_month_year(params.get('month'), params.get('year'))
+    if month is not None:
+        queryset = queryset.filter(date__month=month)
+    if year is not None:
+        queryset = queryset.filter(date__year=year)
+
+    categories = Category.objects.filter(user=user)
+    category_id = params.get('category', '')
+    if category_id.isdecimal() and categories.filter(pk=category_id).exists():
+        queryset = queryset.filter(category_id=category_id)
+    else:
+        category_id = ''
+
+    search = params.get('search', '').strip()
+    if search:
+        queryset = queryset.filter(note__icontains=search)
+
+    selected_filters = {
+        'month': params.get('month', ''),
+        'year': params.get('year', ''),
+        'category': category_id,
+        'search': search,
+    }
+    return queryset, categories, selected_filters
+
+
+def _escape_csv_text(value):
+    if value.startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
 
 
 def signup(request):
@@ -119,33 +156,10 @@ class ExpenseListView(LoginRequiredMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        queryset = Expense.objects.filter(user=self.request.user).select_related('category')
-        month, year = _parse_month_year(
-            self.request.GET.get('month'),
-            self.request.GET.get('year'),
+        queryset, self.categories, self.selected_filters = _filtered_expenses(
+            self.request.user,
+            self.request.GET,
         )
-        if month is not None:
-            queryset = queryset.filter(date__month=month)
-        if year is not None:
-            queryset = queryset.filter(date__year=year)
-
-        self.categories = Category.objects.filter(user=self.request.user)
-        category_id = self.request.GET.get('category', '')
-        if category_id.isdecimal() and self.categories.filter(pk=category_id).exists():
-            queryset = queryset.filter(category_id=category_id)
-        else:
-            category_id = ''
-
-        search = self.request.GET.get('search', '').strip()
-        if search:
-            queryset = queryset.filter(note__icontains=search)
-
-        self.selected_filters = {
-            'month': self.request.GET.get('month', ''),
-            'year': self.request.GET.get('year', ''),
-            'category': category_id,
-            'search': search,
-        }
         return queryset
 
     def get_context_data(self, **kwargs):
@@ -162,6 +176,29 @@ class ExpenseListView(LoginRequiredMixin, ListView):
         query_params.pop('page', None)
         context['filter_query'] = query_params.urlencode()
         return context
+
+
+class ExpenseCSVExportView(LoginRequiredMixin, View):
+    def get(self, request, *args, **kwargs):
+        queryset, _, _ = _filtered_expenses(request.user, request.GET)
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = (
+            f'attachment; filename="expenses-{timezone.localdate():%Y-%m-%d}.csv"'
+        )
+        response.write('\ufeff')
+        writer = csv.writer(response)
+        writer.writerow(['Date', 'Category', 'Amount', 'Note'])
+        for expense in queryset:
+            writer.writerow(
+                [
+                    expense.date.isoformat(),
+                    _escape_csv_text(expense.category.name),
+                    f'{expense.amount:.2f}',
+                    _escape_csv_text(expense.note),
+                ]
+            )
+        return response
+
 
 class ExpenseCreateView(LoginRequiredMixin, CreateView):
     model = Expense

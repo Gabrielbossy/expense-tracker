@@ -1,8 +1,12 @@
-from datetime import timedelta
+import csv
+from datetime import date, timedelta
 from decimal import Decimal
+from io import StringIO
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.db.models.deletion import ProtectedError
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -35,6 +39,15 @@ class AuthenticationTests(TestCase):
 
         self.assertRedirects(response, '/')
         self.assertEqual(response.wsgi_request.user.username, 'existinguser')
+
+    def test_logout_ends_the_user_session(self):
+        user = User.objects.create_user(username='logoutuser', password='test-password')
+        self.client.force_login(user)
+
+        response = self.client.post(reverse('logout'))
+
+        self.assertRedirects(response, reverse('login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_dashboard_redirects_anonymous_users_to_login(self):
         response = self.client.get('/')
@@ -80,6 +93,39 @@ class ExpenseAccessTests(TestCase):
         self.assertEqual(delete_response.status_code, 404)
         self.assertTrue(Expense.objects.filter(pk=self.other_expense.pk).exists())
 
+    def test_user_cannot_edit_or_delete_another_users_category(self):
+        edit_response = self.client.get(
+            reverse('category_update', args=[self.other_category.pk])
+        )
+        delete_response = self.client.post(
+            reverse('category_delete', args=[self.other_category.pk])
+        )
+
+        self.assertEqual(edit_response.status_code, 404)
+        self.assertEqual(delete_response.status_code, 404)
+        self.assertTrue(Category.objects.filter(pk=self.other_category.pk).exists())
+
+    def test_expense_and_category_pages_require_login(self):
+        anonymous_client = Client()
+        protected_pages = [
+            reverse('dashboard'),
+            reverse('expense_list'),
+            reverse('expense_create'),
+            reverse('expense_update', args=[self.expense.pk]),
+            reverse('expense_delete', args=[self.expense.pk]),
+            reverse('expense_export_csv'),
+            reverse('category_list'),
+            reverse('category_create'),
+            reverse('category_update', args=[self.category.pk]),
+            reverse('category_delete', args=[self.category.pk]),
+        ]
+
+        for path in protected_pages:
+            with self.subTest(path=path):
+                response = anonymous_client.get(path)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.url.startswith(reverse('login')))
+
     def test_expense_form_rejects_zero_and_negative_amounts(self):
         for amount in ('0', '-1.00'):
             with self.subTest(amount=amount):
@@ -94,6 +140,32 @@ class ExpenseAccessTests(TestCase):
                 )
                 self.assertFalse(form.is_valid())
                 self.assertIn('amount', form.errors)
+
+    def test_model_rejects_zero_and_negative_amounts(self):
+        for amount in (Decimal('0.00'), Decimal('-0.01')):
+            with self.subTest(amount=amount):
+                expense = Expense(
+                    user=self.user,
+                    category=self.category,
+                    amount=amount,
+                )
+                with self.assertRaises(ValidationError):
+                    expense.full_clean()
+
+    def test_category_name_is_unique_per_user(self):
+        duplicate = Category(user=self.user, name='Food')
+
+        with self.assertRaises(ValidationError):
+            duplicate.full_clean()
+
+        same_name_for_other_user = Category(user=self.other_user, name='Food')
+        same_name_for_other_user.full_clean()
+
+    def test_category_with_expenses_cannot_be_deleted(self):
+        with self.assertRaises(ProtectedError):
+            self.category.delete()
+
+        self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
 
     def test_expense_create_sets_user_from_request(self):
         response = self.client.post(
@@ -207,9 +279,9 @@ class ExpenseAccessTests(TestCase):
     def test_dashboard_handles_month_without_expenses(self):
         today = timezone.localdate()
         if today.month == 12:
-            empty_month = today.replace(year=today.year + 1, month=1)
+            empty_month = date(today.year + 1, 1, 1)
         else:
-            empty_month = today.replace(month=today.month + 1)
+            empty_month = date(today.year, today.month + 1, 1)
 
         response = self.client.get(
             reverse('dashboard'),
@@ -218,4 +290,70 @@ class ExpenseAccessTests(TestCase):
 
         self.assertEqual(response.context['selected_month_total'], Decimal('0.00'))
         self.assertContains(response, 'No spending recorded for this month yet.')
+
+    def test_csv_requires_login(self):
+        response = Client().get(reverse('expense_export_csv'))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse('login')))
+
+    def test_csv_has_expected_headers_bom_and_format(self):
+        response = self.client.get(reverse('expense_export_csv'))
+        rows = list(csv.reader(StringIO(response.content.decode('utf-8-sig'))))
+
+        self.assertTrue(response['Content-Type'].startswith('text/csv'))
+        self.assertTrue(response.content.startswith(b'\xef\xbb\xbf'))
+        self.assertIn(
+            f'expenses-{timezone.localdate():%Y-%m-%d}.csv',
+            response['Content-Disposition'],
+        )
+        self.assertEqual(rows[0], ['Date', 'Category', 'Amount', 'Note'])
+        self.assertEqual(rows[1], [self.expense.date.isoformat(), 'Food', '12.50', 'Lunch'])
+
+    def test_csv_contains_only_current_users_expenses(self):
+        response = self.client.get(reverse('expense_export_csv'))
+        rows = list(csv.reader(StringIO(response.content.decode('utf-8-sig'))))
+        notes = [row[3] for row in rows[1:]]
+
+        self.assertIn('Lunch', notes)
+        self.assertNotIn('Taxi', notes)
+
+    def test_csv_respects_expense_filters(self):
+        today = timezone.localdate()
+        other_category = Category.objects.create(user=self.user, name='Home')
+        Expense.objects.create(
+            user=self.user,
+            category=self.category,
+            amount='4.00',
+            date=today,
+            note='Lunch later',
+        )
+        Expense.objects.create(
+            user=self.user,
+            category=other_category,
+            amount='5.00',
+            date=today,
+            note='Lunch at home',
+        )
+        response = self.client.get(
+            reverse('expense_export_csv'),
+            {
+                'month': today.month,
+                'year': today.year,
+                'category': self.category.pk,
+                'search': 'Lunch',
+            },
+        )
+        rows = list(csv.reader(StringIO(response.content.decode('utf-8-sig'))))
+
+        self.assertCountEqual([row[3] for row in rows[1:]], ['Lunch', 'Lunch later'])
+
+    def test_csv_escapes_formula_prefix_in_note(self):
+        self.expense.note = '=1+1'
+        self.expense.save(update_fields=['note'])
+
+        response = self.client.get(reverse('expense_export_csv'))
+        rows = list(csv.reader(StringIO(response.content.decode('utf-8-sig'))))
+
+        self.assertEqual(rows[1][3], "'=1+1")
 
