@@ -1,6 +1,10 @@
+from datetime import timedelta
+from decimal import Decimal
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .forms import ExpenseForm
 from .models import Category, Expense
@@ -118,4 +122,100 @@ class ExpenseAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
+
+    def test_expense_filters_only_return_matching_user_expenses(self):
+        today = timezone.localdate()
+        another_category = Category.objects.create(user=self.user, name='Home')
+        Expense.objects.create(
+            user=self.user,
+            category=another_category,
+            amount='3.25',
+            date=today,
+            note='Groceries',
+        )
+
+        response = self.client.get(
+            reverse('expense_list'),
+            {
+                'month': today.month,
+                'year': today.year,
+                'category': another_category.pk,
+                'search': 'groceries',
+            },
+        )
+
+        self.assertContains(response, 'Groceries')
+        self.assertNotContains(response, 'Lunch')
+        self.assertNotContains(response, 'Taxi')
+        self.assertEqual(response.context['filtered_total'], Decimal('3.25'))
+
+    def test_pagination_keeps_search_filter(self):
+        for index in range(11):
+            Expense.objects.create(
+                user=self.user,
+                category=self.category,
+                amount='1.00',
+                note=f'Batch {index:02}',
+            )
+
+        response = self.client.get(reverse('expense_list'), {'search': 'Batch'})
+
+        self.assertEqual(response.context['page_obj'].paginator.per_page, 10)
+        self.assertContains(response, 'search=Batch&amp;page=2')
+        self.assertContains(response, 'Batch 00')
+        self.assertNotContains(response, 'Batch 10')
+
+    def test_dashboard_monthly_totals_and_category_shares(self):
+        today = timezone.localdate()
+        previous_month = today.replace(day=1) - timedelta(days=1)
+        transport = Category.objects.create(user=self.user, name='Transport')
+        Expense.objects.create(
+            user=self.user,
+            category=self.category,
+            amount='7.50',
+            date=today,
+        )
+        Expense.objects.create(
+            user=self.user,
+            category=transport,
+            amount='5.00',
+            date=today,
+        )
+        Expense.objects.create(
+            user=self.user,
+            category=self.category,
+            amount='3.00',
+            date=previous_month,
+        )
+
+        response = self.client.get(reverse('dashboard'))
+
+        self.assertEqual(response.context['current_month_total'], Decimal('25.00'))
+        self.assertEqual(response.context['last_month_total'], Decimal('3.00'))
+        self.assertEqual(response.context['month_difference'], Decimal('22.00'))
+        self.assertEqual(response.context['selected_month_total'], Decimal('25.00'))
+        self.assertEqual(response.context['category_spending'][0]['category__name'], 'Food')
+        self.assertEqual(response.context['category_spending'][0]['percentage'], Decimal('80.0'))
+
+    def test_dashboard_only_shows_current_users_data(self):
+        response = self.client.get(reverse('dashboard'))
+
+        self.assertContains(response, 'Lunch')
+        self.assertNotContains(response, 'Taxi')
+        self.assertNotContains(response, 'Travel')
+
+    def test_dashboard_handles_month_without_expenses(self):
+        today = timezone.localdate()
+        if today.month == 12:
+            empty_month = today.replace(year=today.year + 1, month=1)
+        else:
+            empty_month = today.replace(month=today.month + 1)
+
+        response = self.client.get(
+            reverse('dashboard'),
+            {'month': empty_month.strftime('%Y-%m')},
+        )
+
+        self.assertEqual(response.context['selected_month_total'], Decimal('0.00'))
+        self.assertContains(response, 'No spending recorded for this month yet.')
 

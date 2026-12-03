@@ -1,14 +1,46 @@
+from calendar import month_name
+from datetime import date
+from decimal import Decimal
+
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import Sum
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
 from .forms import CategoryForm, ExpenseForm
 from .models import Category, Expense
+
+
+def _parse_month_year(month_value, year_value):
+    month = None
+    year = None
+    try:
+        parsed_month = int(month_value)
+        if 1 <= parsed_month <= 12:
+            month = parsed_month
+    except (TypeError, ValueError):
+        pass
+    try:
+        parsed_year = int(year_value)
+        if 1 <= parsed_year <= 9999:
+            year = parsed_year
+    except (TypeError, ValueError):
+        pass
+    return month, year
+
+
+def _parse_month(value, default):
+    try:
+        year_value, month_value = value.split('-')
+        return date(int(year_value), int(month_value), 1)
+    except (AttributeError, TypeError, ValueError):
+        return default.replace(day=1)
 
 
 def signup(request):
@@ -25,17 +57,111 @@ def signup(request):
 
 @login_required
 def dashboard(request):
-    return render(request, 'dashboard.html')
+    today = timezone.localdate()
+    selected_month = _parse_month(request.GET.get('month'), today)
+    if today.month == 1:
+        last_month = date(today.year - 1, 12, 1)
+    else:
+        last_month = date(today.year, today.month - 1, 1)
+
+    user_expenses = Expense.objects.filter(user=request.user)
+    current_month_total = user_expenses.filter(
+        date__year=today.year,
+        date__month=today.month,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    last_month_total = user_expenses.filter(
+        date__year=last_month.year,
+        date__month=last_month.month,
+    ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    selected_month_expenses = user_expenses.filter(
+        date__year=selected_month.year,
+        date__month=selected_month.month,
+    )
+    selected_month_total = selected_month_expenses.aggregate(
+        total=Sum('amount')
+    )['total'] or Decimal('0.00')
+    category_spending = list(
+        selected_month_expenses
+        .values("category__name")
+        .annotate(total=Sum("amount"))
+        .order_by("-total")
+    )
+    for item in category_spending:
+        item['percentage'] = (
+            (item['total'] / selected_month_total * Decimal('100')).quantize(Decimal('0.1'))
+            if selected_month_total
+            else Decimal('0.0')
+        )
+
+    context = {
+        'current_month_total': current_month_total,
+        'last_month_total': last_month_total,
+        'month_difference': current_month_total - last_month_total,
+        'selected_month': selected_month,
+        'selected_month_total': selected_month_total,
+        'category_spending': category_spending,
+        'chart_data': {
+            'labels': [item['category__name'] for item in category_spending],
+            'values': [float(item['total']) for item in category_spending],
+        },
+        'recent_expenses': user_expenses.select_related('category').order_by(
+            '-date', '-created_at'
+        )[:5],
+    }
+    return render(request, 'dashboard.html', context)
 
 
 class ExpenseListView(LoginRequiredMixin, ListView):
     model = Expense
     template_name = 'expenses/expense_list.html'
     context_object_name = 'expenses'
+    paginate_by = 10
 
     def get_queryset(self):
-        return Expense.objects.filter(user=self.request.user).select_related('category')
+        queryset = Expense.objects.filter(user=self.request.user).select_related('category')
+        month, year = _parse_month_year(
+            self.request.GET.get('month'),
+            self.request.GET.get('year'),
+        )
+        if month is not None:
+            queryset = queryset.filter(date__month=month)
+        if year is not None:
+            queryset = queryset.filter(date__year=year)
 
+        self.categories = Category.objects.filter(user=self.request.user)
+        category_id = self.request.GET.get('category', '')
+        if category_id.isdecimal() and self.categories.filter(pk=category_id).exists():
+            queryset = queryset.filter(category_id=category_id)
+        else:
+            category_id = ''
+
+        search = self.request.GET.get('search', '').strip()
+        if search:
+            queryset = queryset.filter(note__icontains=search)
+
+        self.selected_filters = {
+            'month': self.request.GET.get('month', ''),
+            'year': self.request.GET.get('year', ''),
+            'category': category_id,
+            'search': search,
+        }
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['filtered_total'] = (
+            self.object_list.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        )
+        context['categories'] = self.categories
+        context['month_choices'] = [
+            (month, month_name[month]) for month in range(1, 13)
+        ]
+        context.update(self.selected_filters)
+        query_params = self.request.GET.copy()
+        query_params.pop('page', None)
+        context['filter_query'] = query_params.urlencode()
+        return context
 
 class ExpenseCreateView(LoginRequiredMixin, CreateView):
     model = Expense

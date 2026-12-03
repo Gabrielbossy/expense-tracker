@@ -75,6 +75,97 @@ a {
     overflow: hidden;
 }
 
+.dashboard {
+    display: grid;
+    gap: 24px;
+}
+
+.dashboard > .page-heading {
+    margin-bottom: 0;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.summary-card h2,
+.dashboard-section h2 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.summary-card p {
+    margin: 12px 0 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.dashboard .card.dashboard-section {
+    max-width: none;
+    margin-inline: 0;
+}
+
+.filter-form {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(120px, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.filter-form .form-field {
+    margin: 0;
+}
+
+.filter-form input,
+.filter-form select,
+.month-selector input {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    font: inherit;
+}
+
+.filter-actions,
+.month-selector {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.filtered-total {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.month-selector {
+    flex-wrap: wrap;
+}
+
+.month-selector input {
+    width: auto;
+}
+
+.chart-container {
+    position: relative;
+    height: 300px;
+    margin-bottom: 24px;
+}
+
 .page-heading,
 .actions {
     display: flex;
@@ -233,5 +324,23 @@ h1 {
 
     .page-heading .actions {
         flex-wrap: wrap;
+    }
+
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .filter-form {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .filter-actions {
+        grid-column: 1 / -1;
+        flex-wrap: wrap;
+    }
+
+    .dashboard > .page-heading {
+        align-items: flex-start;
+        flex-direction: column;
     }
 }

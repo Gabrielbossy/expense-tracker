@@ -3,8 +3,103 @@
 {% block title %}Dashboard | Expense Tracker{% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>Welcome, {{ user.username }}</h1>
-    <p><a class="button" href="{% url 'expense_list' %}">View expenses</a></p>
+{% load humanize %}
+<section class="dashboard">
+    <div class="page-heading">
+        <h1>Welcome, {{ user.username }}</h1>
+        <a class="button" href="{% url 'expense_list' %}">View expenses</a>
+    </div>
+    <div class="summary-grid">
+        <article class="card summary-card">
+            <h2>This month</h2>
+            <p>${{ current_month_total|floatformat:2|intcomma }}</p>
+        </article>
+        <article class="card summary-card">
+            <h2>Last month</h2>
+            <p>${{ last_month_total|floatformat:2|intcomma }}</p>
+        </article>
+        <article class="card summary-card">
+            <h2>Difference</h2>
+            <p>${{ month_difference|floatformat:2|intcomma }}</p>
+        </article>
+    </div>
+    <section class="card dashboard-section">
+        <div class="page-heading">
+            <div>
+                <h2>Spending by category</h2>
+                <p>Total for selected month: ${{ selected_month_total|floatformat:2|intcomma }}</p>
+            </div>
+            <form method="get" class="month-selector">
+                <label for="dashboard-month">Month</label>
+                <input id="dashboard-month" type="month" name="month" value="{{ selected_month|date:'Y-m' }}">
+                <button class="button" type="submit">Show</button>
+            </form>
+        </div>
+        {% if category_spending %}
+            <div class="chart-container">
+                <canvas id="category-chart" aria-label="Spending by category chart" role="img"></canvas>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Category</th><th>Total</th><th>Share</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in category_spending %}
+                            <tr>
+                                <td>{{ item.category__name }}</td>
+                                <td>${{ item.total|floatformat:2|intcomma }}</td>
+                                <td>{{ item.percentage|floatformat:1 }}%</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="empty-state">No spending recorded for this month yet.</p>
+        {% endif %}
+    </section>
+    <section class="card dashboard-section">
+        <h2>Recent expenses</h2>
+        {% if recent_expenses %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Date</th><th>Category</th><th>Amount</th><th>Note</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for expense in recent_expenses %}
+                            <tr>
+                                <td>{{ expense.date }}</td>
+                                <td>{{ expense.category.name }}</td>
+                                <td>${{ expense.amount|floatformat:2|intcomma }}</td>
+                                <td>{{ expense.note|default:"-" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="empty-state">No expenses yet.</p>
+        {% endif %}
+    </section>
 </section>
+{% if category_spending %}
+    {{ chart_data|json_script:"category-chart-data" }}
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.7/chart.umd.min.js"></script>
+    <script>
+        const categoryData = JSON.parse(document.getElementById("category-chart-data").textContent);
+        new Chart(document.getElementById("category-chart"), {
+            type: "doughnut",
+            data: {
+                labels: categoryData.labels,
+                datasets: [{
+                    data: categoryData.values,
+                    backgroundColor: ["#2457a7", "#2f855a", "#d97706", "#7c3aed", "#db2777", "#0891b2"]
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    </script>
+{% endif %}
 {% endblock %}

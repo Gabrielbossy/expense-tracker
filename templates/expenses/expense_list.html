@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load humanize %}
 
 {% block title %}Expenses | Expense Tracker{% endblock %}
 
@@ -11,6 +12,39 @@
             <a class="button" href="{% url 'expense_create' %}">Add expense</a>
         </div>
     </div>
+    <p class="filtered-total">Filtered total: ${{ filtered_total|floatformat:2|intcomma }}</p>
+    <form method="get" class="filter-form">
+        <div class="form-field">
+            <label for="filter-month">Month</label>
+            <select id="filter-month" name="month">
+                <option value="">All months</option>
+                {% for value, label in month_choices %}
+                    <option value="{{ value }}" {% if month == value|stringformat:"s" %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="filter-year">Year</label>
+            <input id="filter-year" type="number" name="year" min="1" max="9999" value="{{ year }}">
+        </div>
+        <div class="form-field">
+            <label for="filter-category">Category</label>
+            <select id="filter-category" name="category">
+                <option value="">All categories</option>
+                {% for option in categories %}
+                    <option value="{{ option.pk }}" {% if category == option.pk|stringformat:"s" %}selected{% endif %}>{{ option.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="filter-search">Search note</label>
+            <input id="filter-search" type="search" name="search" value="{{ search }}">
+        </div>
+        <div class="filter-actions">
+            <button class="button" type="submit">Filter</button>
+            <a href="{% url 'expense_list' %}">Clear filters</a>
+        </div>
+    </form>
     {% if expenses %}
         <div class="table-wrap">
             <table>
@@ -22,7 +56,7 @@
                         <tr>
                             <td>{{ expense.date }}</td>
                             <td>{{ expense.category.name }}</td>
-                            <td>{{ expense.amount }}</td>
+                            <td>${{ expense.amount|floatformat:2|intcomma }}</td>
                             <td>{{ expense.note|default:"-" }}</td>
                             <td class="actions">
                                 <a href="{% url 'expense_update' expense.pk %}">Edit</a>
@@ -33,6 +67,17 @@
                 </tbody>
             </table>
         </div>
+        {% if is_paginated %}
+            <nav class="pagination" aria-label="Expense pages">
+                {% if page_obj.has_previous %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
+                {% endif %}
+                <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>
+                {% endif %}
+            </nav>
+        {% endif %}
     {% else %}
         <p class="empty-state">No expenses yet. Add your first expense to get started.</p>
     {% endif %}
