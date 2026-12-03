@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}{% if object %}Edit{% else %}Add{% endif %} category | Expense Tracker{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>{% if object %}Edit category{% else %}Add category{% endif %}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="error-list">{{ form.non_field_errors }}</div>{% endif %}
+        {% for field in form %}
+            <div class="form-field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.errors %}<div class="error-list">{{ field.errors }}</div>{% endif %}
+                {% if field.help_text %}<div class="help-text">{{ field.help_text }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        <div class="actions">
+            <button class="button" type="submit">Save</button>
+            <a href="{% url 'category_list' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}
+

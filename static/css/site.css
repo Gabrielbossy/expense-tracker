@@ -54,7 +54,7 @@ a {
 }
 
 .page-content {
-    width: min(100% - 32px, 560px);
+    width: min(100% - 32px, 1080px);
     margin: 48px auto;
 }
 
@@ -64,6 +64,79 @@ a {
     border: 1px solid #e4e9f0;
     border-radius: 12px;
     box-shadow: 0 8px 24px rgb(31 41 55 / 5%);
+}
+
+.card:not(.wide-card) {
+    max-width: 560px;
+    margin-inline: auto;
+}
+
+.wide-card {
+    overflow: hidden;
+}
+
+.page-heading,
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.page-heading {
+    margin-bottom: 20px;
+}
+
+.page-heading h1 {
+    margin-bottom: 0;
+}
+
+.actions {
+    justify-content: flex-start;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    padding: 12px;
+    border-bottom: 1px solid #e4e9f0;
+    text-align: left;
+    white-space: nowrap;
+}
+
+th {
+    color: #475569;
+    font-size: 0.9rem;
+}
+
+.category-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.category-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e4e9f0;
+}
+
+.empty-state {
+    padding: 20px;
+    color: #64748b;
+    background: #f8fafc;
+    border-radius: 8px;
 }
 
 h1 {
@@ -107,6 +180,11 @@ h1 {
     background: #fff;
 }
 
+.button-danger {
+    background: #b42318;
+    border-color: #b42318;
+}
+
 .error-list {
     margin-top: 6px;
     color: #b42318;
@@ -145,5 +223,15 @@ h1 {
 
     .card {
         padding: 24px;
+    }
+
+    .page-heading,
+    .category-list li {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .page-heading .actions {
+        flex-wrap: wrap;
     }
 }

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Categories | Expense Tracker{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="page-heading">
+        <h1>Categories</h1>
+        <div class="actions">
+            <a class="button button-outline" href="{% url 'expense_list' %}">Expenses</a>
+            <a class="button" href="{% url 'category_create' %}">Add category</a>
+        </div>
+    </div>
+    {% if categories %}
+        <ul class="category-list">
+            {% for category in categories %}
+                <li>
+                    <span>{{ category.name }}</span>
+                    <span class="actions">
+                        <a href="{% url 'category_update' category.pk %}">Edit</a>
+                        <a href="{% url 'category_delete' category.pk %}">Delete</a>
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="empty-state">No categories yet. Add a category before recording an expense.</p>
+    {% endif %}
+</section>
+{% endblock %}
+

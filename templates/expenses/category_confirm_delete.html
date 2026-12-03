@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Delete category | Expense Tracker{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Delete category</h1>
+    <p>Are you sure you want to delete "{{ category.name }}"?</p>
+    {% if has_expenses %}
+        <p class="error-list">This category is used by expenses and cannot be deleted.</p>
+        <a href="{% url 'category_list' %}">Back to categories</a>
+    {% else %}
+        <form method="post">
+            {% csrf_token %}
+            <div class="actions">
+                <button class="button button-danger" type="submit">Delete category</button>
+                <a href="{% url 'category_list' %}">Cancel</a>
+            </div>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

@@ -5,6 +5,6 @@
 {% block content %}
 <section class="card">
     <h1>Welcome, {{ user.username }}</h1>
-    <p>Your dashboard is ready. Expense tracking features will be added later.</p>
+    <p><a class="button" href="{% url 'expense_list' %}">View expenses</a></p>
 </section>
 {% endblock %}
