@@ -6,12 +6,33 @@ from io import StringIO
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models.deletion import ProtectedError
+from django.core.management import call_command
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from .forms import ExpenseForm
 from .models import Category, Expense
+
+
+class DemoSeedCommandTests(TestCase):
+    def test_seed_demo_creates_sample_data_once(self):
+        output = StringIO()
+        call_command('seed_demo', stdout=output)
+        demo_user = User.objects.get(username='demo')
+        generated_password = output.getvalue().split(
+            'Demo password (shown only once): ',
+            1,
+        )[1].strip()
+
+        self.assertTrue(demo_user.check_password(generated_password))
+        self.assertEqual(Category.objects.filter(user=demo_user).count(), 3)
+        self.assertEqual(Expense.objects.filter(user=demo_user).count(), 12)
+
+        call_command('seed_demo', stdout=StringIO())
+
+        self.assertEqual(Category.objects.filter(user=demo_user).count(), 3)
+        self.assertEqual(Expense.objects.filter(user=demo_user).count(), 12)
 
 
 class AuthenticationTests(TestCase):
